@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OPIc AI Trainer</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: 'Segoe UI', sans-serif; }
+  .hidden { display: none !important; }
+  .recording-pulse { animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+  .tab-active { border-bottom: 3px solid #6366f1; color: #6366f1; font-weight: 700; }
+  .mode-card:hover { transform: translateY(-4px); box-shadow: 0 10px 25px rgba(0,0,0,0.15); }
+  .mode-card { transition: all 0.2s ease; cursor: pointer; }
+  .loading-dots::after { content: ''; animation: dots 1.5s infinite; }
+  @keyframes dots { 0%{content:'.'} 33%{content:'..'} 66%{content:'...'} }
+</style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+<div id="app">
+
+<!-- ====== SCREEN: API KEY ====== -->
+<div id="screen-apikey" class="min-h-screen flex items-center justify-center p-6">
+  <div class="bg-white rounded-2xl shadow-xl p-8 max-w-md w-full">
+    <div class="text-center mb-6">
+      <div class="text-5xl mb-3">🎓</div>
+      <h1 class="text-2xl font-bold text-gray-800">OPIc AI Trainer</h1>
+      <p class="text-gray-500 mt-2 text-sm">OpenAI API 키를 입력하면 시작됩니다</p>
+    </div>
+    <input type="password" id="api-key-input" placeholder="sk-..." 
+      class="w-full border-2 border-gray-200 rounded-xl px-4 py-3 text-gray-700 focus:outline-none focus:border-indigo-400 mb-3 font-mono text-sm"/>
+    <p class="text-xs text-gray-400 mb-4">🔒 키는 브라우저에만 저장되며 외부로 전송되지 않습니다</p>
+    <button onclick="saveApiKey()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-3 rounded-xl font-semibold transition">
+      시작하기 →
+    </button>
+  </div>
+</div>
+
+<!-- ====== SCREEN: HOME ====== -->
+<div id="screen-home" class="hidden min-h-screen">
+  <header class="bg-gradient-to-r from-indigo-600 to-purple-600 text-white py-6 px-4 shadow-lg">
+    <div class="max-w-4xl mx-auto flex items-center justify-between">
+      <div>
+        <h1 class="text-3xl font-bold">🎓 OPIc AI Trainer</h1>
+        <p class="text-indigo-200 mt-1">AI 기반 오픽 말하기 훈련 플랫폼</p>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="showScreen('screen-stats')" class="bg-white/20 hover:bg-white/30 px-3 py-2 rounded-lg text-sm font-medium transition">📊 통계</button>
+        <button onclick="showScreen('screen-notebook')" class="bg-white/20 hover:bg-white/30 px-3 py-2 rounded-lg text-sm font-medium transition">📝 오답노트</button>
+        <button onclick="changeApiKey()" class="bg-white/20 hover:bg-white/30 px-3 py-2 rounded-lg text-sm font-medium transition">🔑 API키</button>
+      </div>
+    </div>
+  </header>
+  <div class="max-w-4xl mx-auto p-6">
+    <div id="survey-banner" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <span class="text-2xl">📋</span>
+        <div>
+          <p class="font-semibold text-amber-800">Background Survey를 먼저 완료하세요</p>
+          <p class="text-amber-600 text-sm">맞춤형 문제 출제를 위해 필요합니다</p>
+        </div>
+      </div>
+      <button onclick="showScreen('screen-survey')" class="bg-amber-500 hover:bg-amber-600 text-white px-5 py-2 rounded-lg font-medium transition">설문 시작</button>
+    </div>
+    <h2 class="text-xl font-bold text-gray-700 mb-4">학습 모드 선택</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-8">
+      <div class="mode-card bg-white rounded-2xl p-6 shadow-md border-2 border-transparent hover:border-indigo-300" onclick="startMode('exam')">
+        <div class="text-4xl mb-3">🎯</div>
+        <h3 class="text-lg font-bold text-gray-800 mb-2">실제 오픽 시험 모드</h3>
+        <p class="text-gray-500 text-sm mb-4">실제 시험과 동일한 환경. 문제당 2회 청취, 2분 답변.</p>
+        <span class="bg-indigo-100 text-indigo-700 px-3 py-1 rounded-full text-xs font-medium">12~15문제</span>
+      </div>
+      <div class="mode-card bg-white rounded-2xl p-6 shadow-md border-2 border-transparent hover:border-green-300" onclick="startMode('topic')">
+        <div class="text-4xl mb-3">📚</div>
+        <h3 class="text-lg font-bold text-gray-800 mb-2">주제 선택 학습 모드</h3>
+        <p class="text-gray-500 text-sm mb-4">원하는 주제를 선택하여 집중 연습합니다.</p>
+        <span class="bg-green-100 text-green-700 px-3 py-1 rounded-full text-xs font-medium">주제별 연습</span>
+      </div>
+      <div class="mode-card bg-white rounded-2xl p-6 shadow-md border-2 border-transparent hover:border-purple-300" onclick="startMode('ai')">
+        <div class="text-4xl mb-3">🤖</div>
+        <h3 class="text-lg font-bold text-gray-800 mb-2">AI 맞춤 학습 모드</h3>
+        <p class="text-gray-500 text-sm mb-4">약점을 분석하여 맞춤형 문제를 출제합니다.</p>
+        <span class="bg-purple-100 text-purple-700 px-3 py-1 rounded-full text-xs font-medium">AI 추천</span>
+      </div>
+      <div class="mode-card bg-white rounded-2xl p-6 shadow-md border-2 border-transparent hover:border-red-300" onclick="startMode('mock')">
+        <div class="text-4xl mb-3">🏆</div>
+        <h3 class="text-lg font-bold text-gray-800 mb-2">실전 모의고사 모드</h3>
+        <p class="text-gray-500 text-sm mb-4">실전처럼 모의고사를 치르고 종합 성적을 받습니다.</p>
+        <span class="bg-red-100 text-red-700 px-3 py-1 rounded-full text-xs font-medium">종합 평가</span>
+      </div>
+    </div>
+    <div class="bg-white rounded-2xl p-6 shadow-md">
+      <h3 class="text-lg font-bold text-gray-700 mb-4">📈 최근 학습 현황</h3>
+      <div class="grid grid-cols-3 gap-4 text-center">
+        <div class="bg-indigo-50 rounded-xl p-4">
+          <div class="text-2xl font-bold text-indigo-600" id="stat-total">0</div>
+          <div class="text-gray-500 text-sm mt-1">총 연습 횟수</div>
+        </div>
+        <div class="bg-green-50 rounded-xl p-4">
+          <div class="text-2xl font-bold text-green-600" id="stat-avg">-</div>
+          <div class="text-gray-500 text-sm mt-1">평균 점수</div>
+        </div>
+        <div class="bg-purple-50 rounded-xl p-4">
+          <div class="text-2xl font-bold text-purple-600" id="stat-level">-</div>
+          <div class="text-gray-500 text-sm mt-1">현재 레벨</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ====== SCREEN: SURVEY ====== -->
+<div id="screen-survey" class="hidden min-h-screen">
+  <header class="bg-gradient-to-r from-amber-500 to-orange-500 text-white py-4 px-4 shadow-lg">
+    <div class="max-w-2xl mx-auto flex items-center gap-3">
+      <button onclick="showScreen('screen-home')" class="text-white/80 hover:text-white text-2xl">←</button>
+      <h2 class="text-xl font-bold">Background Survey</h2>
+    </div>
+  </header>
+  <div class="max-w-2xl mx-auto p-6">
+    <div class="bg-white rounded-2xl shadow-md p-6">
+      <p class="text-gray-500 mb-6 text-sm">아래 정보를 입력하시면 맞춤형 OPIc 문제를 출제해 드립니다.</p>
+      <div class="space-y-5">
+        <div>
+          <label class="block text-sm font-semibold text-gray-700 mb-2">목표 등급</label>
+          <select id="survey-target" class="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-gray-700 focus:outline-none focus:ring-2 focus:ring-amber-400">
+            <option value="">선택하세요</option>
+            <option>IM1</option><option>IM2</option><option>IM3</option><option>IH</option><option>AL</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-semibold text-gray-700 mb-2">거주 형태</label>
+          <select id="survey-home" class="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-gray-700 focus:outline-none focus:ring-2 focus:ring-amber-400">
+            <option value="">선택하세요</option>
+            <option>아파트/연립주택</option><option>단독주택</option><option>기숙사/원룸</option><option>가족과 함께</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-semibold text-gray-700 mb-2">취미/관심사</label>
+          <div class="grid grid-cols-3 gap-2" id="hobby-grid">
+            <label class="flex items-center gap-2 text-sm cursor-pointer"><input type="checkbox" value="운동" class="accent-amber-500"> 운동</label>
+            <label class="flex items-center gap-2 text-sm cursor-pointer"><input type="checkbox" value="영화/드라마" class="accent-amber-500"> 영화/드라마</label>
+            <label class="flex items-center gap-2 text-sm cursor-pointer"><input type="checkbox" value="음악" class="accent-amber-500"> 음악</label>
+            <label class="flex items-center gap-2 text-sm cursor-pointer"><input type="checkbox" value="독서" class="accent-amber-500"> 독서</label>
+            <label class="flex items-center gap-2 text-sm cursor-pointer"><input type="checkbox" value="요리" class="accent-amber-500"> 요리</label>
+            <label class="flex items-center gap-2 text-sm cursor-pointer"><input type="checkbox" value="여행" class="accent-amber-500"> 여행</label>
+            <label class="flex items-center gap-2 text-sm cursor-pointer"><input type="checkbox" value="게임" class="accent-amber-500"> 게임</label>
+            <label class="flex items-center gap-2 text-sm cursor-pointer"><input type="checkbox" value="사진/그림" class="accent-amber-500"> 사진/그림</label>
+            <label class="flex items-center gap-2 text-sm cursor-pointer"><input type="checkbox" value="쇼핑" class="accent-amber-500"> 쇼핑</label>
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm font-semibold text-gray-700 mb-2">현재 직업/상태</label>
+          <select id="survey-job" class="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-gray-700 focus:outline-none focus:ring-2 focus:ring-amber-400">
+            <option value="">선택하세요</option>
+            <option>대학생</option><option>직장인</option><option>취업준비생</option><option>주부</option><option>프리랜서</option><option>기타</option>
+          </select>
+        </div>
+      </div>
+      <button onclick="saveSurvey()" class="w-full mt-6 bg-amber-500 hover:bg-amber-600 text-white py-3 rounded-xl font-semibold text-lg transition">설문 완료 →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== SCREEN: TOPIC SELECT ====== -->
+<div id="screen-topic" class="hidden min-h-screen">
+  <header class="bg-gradient-to-r from-green-500 to-teal-500 text-white py-4 px-4 shadow-lg">
+    <div class="max-w-2xl mx-auto flex items-center gap-3">
+      <button onclick="showScreen('screen-home')" class="text-white/80 hover:text-white text-2xl">←</button>
+      <h2 class="text-xl font-bold">주제 선택 학습</h2>
+    </div>
+  </header>
+  <div class="max-w-2xl mx-auto p-6">
+    <div class="grid grid-cols-2 gap-4">
+      <div class="bg-white rounded-2xl p-5 shadow-md cursor-pointer hover:shadow-lg hover:border-green-300 border-2 border-transparent transition" onclick="startTopicPractice('자기소개')"><div class="text-3xl mb-2">👤</div><div class="font-bold text-gray-700">자기소개</div></div>
+      <div class="bg-white rounded-2xl p-5 shadow-md cursor-pointer hover:shadow-lg hover:border-green-300 border-2 border-transparent transition" onclick="startTopicPractice('집/거주지')"><div class="text-3xl mb-2">🏠</div><div class="font-bold text-gray-700">집/거주지</div></div>
+      <div class="bg-white rounded-2xl p-5 shadow-md cursor-pointer hover:shadow-lg hover:border-green-300 border-2 border-transparent transition" onclick="startTopicPractice('여행')"><div class="text-3xl mb-2">✈️</div><div class="font-bold text-gray-700">여행</div></div>
+      <div class="bg-white rounded-2xl p-5 shadow-md cursor-pointer hover:shadow-lg hover:border-green-300 border-2 border-transparent transition" onclick="startTopicPractice('운동/스포츠')"><div class="text-3xl mb-2">🏋️</div><div class="font-bold text-gray-700">운동/스포츠</div></div>
+      <div class="bg-white rounded-2xl p-5 shadow-md cursor-pointer hover:shadow-lg hover:border-green-300 border-2 border-transparent transition" onclick="startTopicPractice('음악')"><div class="text-3xl mb-2">🎵</div><div class="font-bold text-gray-700">음악</div></div>
+      <div class="bg-white rounded-2xl p-5 shadow-md cursor-pointer hover:shadow-lg hover:border-green-300 border-2 border-transparent transition" onclick="startTopicPractice('영화/드라마')"><div class="text-3xl mb-2">🎬</div><div class="font-bold text-gray-700">영화/드라마</div></div>
+      <div class="bg-white rounded-2xl p-5 shadow-md cursor-pointer hover:shadow-lg hover:border-green-300 border-2 border-transparent transition" onclick="startTopicPractice('음식/요리')"><div class="text-3xl mb-2">🍜</div><div class="font-bold text-gray-700">음식/요리</div></div>
+      <div class="bg-white rounded-2xl p-5 shadow-md cursor-pointer hover:shadow-lg hover:border-green-300 border-2 border-transparent transition" onclick="startTopicPractice('쇼핑')"><div class="text-3xl mb-2">🛍️</div><div class="font-bold text-gray-700">쇼핑</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ====== SCREEN: LOADING (질문 생성 중) ====== -->
+<div id="screen-loading" class="hidden min-h-screen flex items-center justify-center">
+  <div class="text-center">
+    <div class="text-6xl mb-4 animate-bounce">🤖</div>
+    <p class="text-xl font-bold text-gray-700 loading-dots">AI가 질문을 생성하고 있습니다</p>
+    <p class="text-gray-400 mt-2 text-sm" id="loading-sub">잠시만 기다려주세요...</p>
+  </div>
+</div>
+
+<!-- ====== SCREEN: PRACTICE ====== -->
+<div id="screen-practice" class="hidden min-h-screen">
+  <header class="bg-gradient-to-r from-indigo-600 to-purple-600 text-white py-4 px-4 shadow-lg">
+    <div class="max-w-2xl mx-auto flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <button onclick="exitPractice()" class="text-white/80 hover:text-white text-2xl">←</button>
+        <div>
+          <h2 class="text-lg font-bold" id="practice-mode-label">연습</h2>
+          <p class="text-indigo-200 text-sm" id="practice-progress">문제 1 / 5</p>
+        </div>
+      </div>
+      <span class="bg-white/20 px-3 py-1 rounded-full text-sm" id="practice-topic-badge">주제</span>
+    </div>
+  </header>
+  <div class="max-w-2xl mx-auto p-6 space-y-5">
+    <!-- Question Card -->
+    <div class="bg-white rounded-2xl shadow-md p-6">
+      <div class="flex items-start justify-between mb-3">
+        <span class="bg-indigo-100 text-indigo-700 px-3 py-1 rounded-full text-xs font-medium">문제</span>
+        <span id="play-count-badge" class="text-gray-400 text-sm">청취 가능: 2회</span>
+      </div>
+      <p class="text-gray-800 text-lg leading-relaxed font-medium" id="question-text">문제 생성 중...</p>
+      <p class="text-gray-400 text-sm mt-2" id="question-kr"></p>
+      <div class="mt-4 flex gap-3">
+        <button onclick="playQuestion()" id="btn-play" class="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-lg font-medium transition">
+          🔊 문제 듣기
+        </button>
+        <button onclick="stopTTS()" id="btn-stop-tts" class="hidden flex items-center gap-2 bg-gray-200 hover:bg-gray-300 text-gray-700 px-4 py-2.5 rounded-lg font-medium transition">
+          ⏹ 중지
+        </button>
+        <button onclick="generateNextQuestion()" id="btn-regen" class="flex items-center gap-2 bg-gray-100 hover:bg-gray-200 text-gray-600 px-4 py-2.5 rounded-lg font-medium transition text-sm">
+          🔄 다른 질문
+        </button>
+      </div>
+    </div>
+    <!-- Recording Card -->
+    <div class="bg-white rounded-2xl shadow-md p-6">
+      <div class="flex items-center justify-between mb-4">
+        <span class="text-gray-700 font-semibold">답변 녹음</span>
+        <div class="relative w-16 h-16">
+          <svg viewBox="0 0 100 100" class="w-full h-full -rotate-90">
+            <circle cx="50" cy="50" r="45" fill="none" stroke="#e5e7eb" stroke-width="8"/>
+            <circle cx="50" cy="50" r="45" fill="none" stroke="#6366f1" stroke-width="8" class="timer-circle" id="timer-circle" style="stroke-dasharray:283;stroke-dashoffset:0;transition:stroke-dashoffset 1s linear;"/>
+          </svg>
+          <div class="absolute inset-0 flex items-center justify-center">
+            <span class="text-sm font-bold text-indigo-600" id="timer-display">2:00</span>
+          </div>
+        </div>
+      </div>
+      <div class="bg-gray-50 rounded-xl p-4 min-h-20 mb-4 text-gray-600 text-sm" id="stt-transcript">
+        <span class="text-gray-400">녹음 시작 후 음성이 여기에 텍스트로 표시됩니다...</span>
+      </div>
+      <div class="flex gap-3">
+        <button onclick="startRecording()" id="btn-record" class="flex-1 flex items-center justify-center gap-2 bg-red-500 hover:bg-red-600 text-white py-3 rounded-xl font-semibold transition">🎙️ 녹음 시작</button>
+        <button onclick="stopRecording()" id="btn-stop" class="hidden flex-1 flex items-center justify-center gap-2 bg-gray-600 hover:bg-gray-700 text-white py-3 rounded-xl font-semibold transition">⏹ 녹음 중지</button>
+      </div>
+      <div id="recording-indicator" class="hidden mt-3 flex items-center gap-2 text-red-500 text-sm font-medium">
+        <span class="w-2 h-2 bg-red-500 rounded-full recording-pulse inline-block"></span> 녹음 중...
+      </div>
+    </div>
+    <button onclick="submitAnswer()" id="btn-submit" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white py-4 rounded-xl font-semibold text-lg transition">AI 피드백 받기 →</button>
+  </div>
+</div>
+
+<!-- ====== SCREEN: FEEDBACK LOADING ====== -->
+<div id="screen-fb-loading" class="hidden min-h-screen flex items-center justify-center">
+  <div class="text-center">
+    <div class="text-6xl mb-4 animate-spin">⚙️</div>
+    <p class="text-xl font-bold text-gray-700 loading-dots">AI가 답변을 분석하고 있습니다</p>
+    <p class="text-gray-400 mt-2 text-sm">문법, 어휘, 점수를 평가 중...</p>
+  </div>
+</div>
+
+<!-- ====== SCREEN: FEEDBACK ====== -->
+<div id="screen-feedback" class="hidden min-h-screen">
+  <header class="bg-gradient-to-r from-indigo-600 to-purple-600 text-white py-4 px-4 shadow-lg">
+    <div class="max-w-2xl mx-auto flex items-center gap-3">
+      <h2 class="text-xl font-bold">📊 AI 피드백</h2>
+    </div>
+  </header>
+  <div class="max-w-2xl mx-auto p-6 space-y-5">
+    <!-- Score -->
+    <div class="bg-white rounded-2xl shadow-md p-6">
+      <h3 class="font-bold text-gray-700 mb-4 text-lg">종합 점수</h3>
+      <div class="flex items-center justify-center mb-4">
+        <div class="w-28 h-28 rounded-full border-8 border-indigo-500 flex items-center justify-center">
+          <div class="text-center">
+            <div class="text-3xl font-bold text-indigo-600" id="fb-total-score">-</div>
+            <div class="text-gray-400 text-sm">/ 50점</div>
+          </div>
+        </div>
+      </div>
+      <div class="grid grid-cols-5 gap-2" id="fb-scores-grid"></div>
+      <div class="mt-4 bg-indigo-50 rounded-xl p-3 text-sm text-indigo-700" id="fb-overall-comment"></div>
+    </div>
+    <!-- Grammar -->
+    <div class="bg-white rounded-2xl shadow-md p-6">
+      <h3 class="font-bold text-gray-700 mb-3">📝 문법 교정</h3>
+      <div id="fb-grammar" class="text-sm text-gray-600 space-y-2"></div>
+    </div>
+    <!-- Vocabulary -->
+    <div class="bg-white rounded-2xl shadow-md p-6">
+      <h3 class="font-bold text-gray-700 mb-3">💡 어휘 제안</h3>
+      <div id="fb-vocab" class="text-sm text-gray-600 space-y-2"></div>
+    </div>
+    <!-- Sample Answers -->
+    <div class="bg-white rounded-2xl shadow-md p-6">
+      <h3 class="font-bold text-gray-700 mb-3">✨ 모범 답안</h3>
+      <div class="flex gap-2 mb-4">
+        <button onclick="showSample('IM2')" class="sample-tab tab-active px-4 py-1.5 rounded-full text-sm border border-gray-200 font-medium" data-level="IM2">IM2</button>
+        <button onclick="showSample('IM3')" class="sample-tab px-4 py-1.5 rounded-full text-sm border border-gray-200 font-medium" data-level="IM3">IM3</button>
+        <button onclick="showSample('IH')" class="sample-tab px-4 py-1.5 rounded-full text-sm border border-gray-200 font-medium" data-level="IH">IH</button>
+      </div>
+      <div id="sample-text" class="text-gray-700 text-sm leading-relaxed bg-gray-50 rounded-xl p-4"></div>
+      <div id="sample-translation" class="text-gray-400 text-xs mt-3 leading-relaxed italic"></div>
+      <div class="flex gap-2 mt-3 flex-wrap">
+        <button onclick="playSample()" class="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition">🔊 샘플 듣기</button>
+        <button onclick="startShadowing()" class="flex items-center gap-2 bg-purple-500 hover:bg-purple-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition">🎤 섀도잉</button>
+        <button onclick="addToNotebook()" class="flex items-center gap-2 bg-gray-200 hover:bg-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium transition">📝 오답노트</button>
+      </div>
+    </div>
+    <div class="flex gap-3">
+      <button onclick="nextQuestion()" id="btn-next-q" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white py-3 rounded-xl font-semibold transition">다음 문제 →</button>
+      <button onclick="endSession()" class="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-700 py-3 rounded-xl font-semibold transition">세션 종료</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== SCREEN: STATS ====== -->
+<div id="screen-stats" class="hidden min-h-screen">
+  <header class="bg-gradient-to-r from-blue-500 to-cyan-500 text-white py-4 px-4 shadow-lg">
+    <div class="max-w-2xl mx-auto flex items-center gap-3">
+      <button onclick="showScreen('screen-home')" class="text-white/80 hover:text-white text-2xl">←</button>
+      <h2 class="text-xl font-bold">📊 학습 통계</h2>
+    </div>
+  </header>
+  <div class="max-w-2xl mx-auto p-6 space-y-5">
+    <div class="bg-white rounded-2xl shadow-md p-6">
+      <h3 class="font-bold text-gray-700 mb-4">최근 점수</h3>
+      <div id="stats-content" class="space-y-3"></div>
+    </div>
+    <div class="bg-white rounded-2xl shadow-md p-6">
+      <h3 class="font-bold text-gray-700 mb-4">주제별 연습 횟수</h3>
+      <div id="stats-topics" class="space-y-3"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ====== SCREEN: NOTEBOOK ====== -->
+<div id="screen-notebook" class="hidden min-h-screen">
+  <header class="bg-gradient-to-r from-pink-500 to-rose-500 text-white py-4 px-4 shadow-lg">
+    <div class="max-w-2xl mx-auto flex items-center gap-3">
+      <button onclick="showScreen('screen-home')" class="text-white/80 hover:text-white text-2xl">←</button>
+      <h2 class="text-xl font-bold">📝 오답 노트</h2>
+    </div>
+  </header>
+  <div class="max-w-2xl mx-auto p-6">
+    <div id="notebook-list" class="space-y-4"></div>
+    <div id="notebook-empty" class="text-center text-gray-400 py-16">
+      <div class="text-5xl mb-3">📭</div>
+      <p>아직 저장된 항목이 없습니다</p>
+    </div>
+  </div>
+</div>
+
+<!-- ====== SHADOWING MODAL ====== -->
+<div id="modal-shadowing" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+  <div class="bg-white rounded-2xl shadow-2xl p-6 max-w-md w-full">
+    <h3 class="text-lg font-bold text-gray-800 mb-3">🎤 섀도잉 연습</h3>
+    <div id="shadow-text" class="bg-indigo-50 rounded-xl p-4 text-gray-700 text-sm leading-relaxed mb-4"></div>
+    <div class="flex gap-2 mb-4">
+      <button onclick="playShadowTTS()" class="flex-1 bg-indigo-500 hover:bg-indigo-600 text-white py-2 rounded-lg text-sm font-medium transition">▶ 원어민 듣기</button>
+      <button onclick="recordShadow()" id="btn-shadow-rec" class="flex-1 bg-red-500 hover:bg-red-600 text-white py-2 rounded-lg text-sm font-medium transition">🎙 따라 말하기</button>
+    </div>
+    <div id="shadow-feedback" class="hidden bg-green-50 border border-green-200 rounded-xl p-3 text-sm text-green-700 mb-4"></div>
+    <button onclick="closeModal('modal-shadowing')" class="w-full bg-gray-200 hover:bg-gray-300 text-gray-700 py-2 rounded-xl font-medium transition">닫기</button>
+  </div>
+</div>
+
+</div><!-- #app -->
+
+<script>
+// ============================================================
+// STATE
+// ============================================================
+const state = {
+  apiKey: localStorage.getItem('opic-apikey') || '',
+  mode: null,
+  currentTopic: null,
+  currentQuestion: null,
+  questionIndex: 0,
+  totalQuestions: 5,
+  playCount: 0,
+  maxPlays: 2,
+  isRecording: false,
+  timerInterval: null,
+  timerSeconds: 120,
+  mediaRecorder: null,
+  audioChunks: [],
+  transcript: '',
+  currentLevel: 'IM2',
+  feedbackData: null,
+  sessions: JSON.parse(localStorage.getItem('opic-sessions') || '[]'),
+  notebook: JSON.parse(localStorage.getItem('opic-notebook') || '[]'),
+  surveyData: JSON.parse(localStorage.getItem('opic-survey-data') || 'null'),
+  speechSynth: window.speechSynthesis,
+  recognition: null,
+  shadowRecognition: null
+};
+
+const TOPICS = ['자기소개','집/거주지','여행','운동/스포츠','음악','영화/드라마','음식/요리','쇼핑'];
+
+// ============================================================
+// INIT
+// ============================================================
+window.onload = function() {
+  if (state.apiKey) {
+    showScreen('screen-home');
+    updateHomeStats();
+    if (!state.surveyData) {
+      document.getElementById('survey-banner').classList.remove('hidden');
+    }
+  } else {
+    showScreen('screen-apikey');
+  }
+};
+
+// ============================================================
+// API KEY
+// ============================================================
+function saveApiKey() {
+  const key = document.getElementById('api-key-input').value.trim();
+  if (!key.startsWith('sk-')) { alert('올바른 API 키를 입력해주세요 (sk-...)'); return; }
+  state.apiKey = key;
+  localStorage.setItem('opic-apikey', key);
+  showScreen('screen-home');
+  updateHomeStats();
+  if (!state.surveyData) {
+    document.getElementById('survey-banner').classList.remove('hidden');
+  }
+}
+
+function changeApiKey() {
+  if (confirm('API 키를 변경하시겠습니까?')) {
+    localStorage.removeItem('opic-apikey');
+    state.apiKey = '';
+    showScreen('screen-apikey');
+  }
+}
+
+// ============================================================
+// NAVIGATION
+// ============================================================
+function showScreen(id) {
+  document.querySelectorAll('#app > div[id^="screen-"]').forEach(s => s.classList.add('hidden'));
+  document.getElementById(id).classList.remove('hidden');
+  if (id === 'screen-stats') renderStats();
+  if (id === 'screen-notebook') renderNotebook();
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.add('hidden');
+  stopTTS();
+}
+
+// ============================================================
+// SURVEY
+// ============================================================
+function saveSurvey() {
+  const target = document.getElementById('survey-target').value;
+  const home = document.getElementById('survey-home').value;
+  const job = document.getElementById('survey-job').value;
+  if (!target || !home || !job) { alert('모든 항목을 선택해주세요.'); return; }
+  const hobbies = [...document.querySelectorAll('#hobby-grid input:checked')].map(e => e.value);
+  state.surveyData = { target, home, job, hobbies };
+  localStorage.setItem('opic-survey-data', JSON.stringify(state.surveyData));
+  alert('✅ 설문이 완료되었습니다!');
+  showScreen('screen-home');
+  document.getElementById('survey-banner').classList.add('hidden');
+}
+
+// ============================================================
+// OPENAI API CALL
+// ============================================================
+async function callGPT(messages, jsonMode = false) {
+  const body = {
+    model: 'gpt-4o-mini',
+    messages,
+    temperature: 0.8
+  };
+  if (jsonMode) body.response_format = { type: 'json_object' };
+
+  const res = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${state.apiKey}`
+    },
+    body: JSON.stringify(body)
+  });
+
+  if (!res.ok) {
+    const err = await res.json();
+    throw new Error(err.error?.message || 'API 오류');
+  }
+  const data = await res.json();
+  return data.choices[0].message.content;
+}
+
+// ============================================================
+// QUESTION GENERATION
+// ============================================================
+async function generateQuestion(topic) {
+  const survey = state.surveyData;
+  const level = survey?.target || 'IM2';
+  const hobbies = survey?.hobbies?.join(', ') || '일반적인 취미';
+  const job = survey?.job || '일반인';
+
+  const prompt = `You are an OPIc (Oral Proficiency Interview - computer) question generator.
+Generate ONE unique OPIc speaking question about the topic: "${topic}"
+Target level: ${level}
+User background: ${job}, hobbies: ${hobbies}
+
+Requirements:
+- Question must be in English
+- Natural, conversational OPIc style
+- Appropriate for ${level} level
+- Make it specific and interesting, not generic
+- Include follow-up aspects (e.g., "Tell me about X. When did you start? How often do you do it? What do you enjoy most about it?")
+
+Respond in JSON format:
+{
+  "question": "the full English question",
+  "korean": "Korean translation of the question"
+}`;
+
+  const result = await callGPT([{ role: 'user', content: prompt }], true);
+  return JSON.parse(result);
+}
+
+// ============================================================
+// MODE START
+// ============================================================
+function startMode(mode) {
+  state.mode = mode;
+  if (mode === 'topic') {
+    showScreen('screen-topic');
+  } else {
+    let topics;
+    if (mode === 'exam') topics = shuffle([...TOPICS]).slice(0, 4);
+    else if (mode === 'ai') topics = getWeakTopics();
+    else if (mode === 'mock') topics = shuffle([...TOPICS]).slice(0, 5);
+    startSession(topics);
+  }
+}
+
+function getWeakTopics() {
+  // 연습 적은 주제 우선
+  const counts = {};
+  TOPICS.forEach(t => counts[t] = 0);
+  state.sessions.forEach(s => { if (s.topic) counts[s.topic] = (counts[s.topic] || 0) + 1; });
+  return Object.entries(counts).sort((a,b) => a[1]-b[1]).slice(0,3).map(e=>e[0]);
+}
+
+function startTopicPractice(topic) {
+  state.currentTopic = topic;
+  startSession([topic]);
+}
+
+async function startSession(topics) {
+  state.sessionTopics = topics;
+  state.sessionTopicIndex = 0;
+  state.questionIndex = 0;
+  state.totalQuestions = topics.length * 2; // 주제당 2문제
+  showScreen('screen-loading');
+  document.getElementById('loading-sub').textContent = `주제: ${topics[0]} 질문 생성 중...`;
+  try {
+    await loadNextQuestion();
+  } catch(e) {
+    alert('질문 생성 실패: ' + e.message);
+    showScreen('screen-home');
+  }
+}
+
+async function loadNextQuestion() {
+  const topicIdx = Math.floor(state.questionIndex / 2);
+  const topic = state.sessionTopics[Math.min(topicIdx, state.sessionTopics.length - 1)];
+  state.currentTopic = topic;
+
+  showScreen('screen-loading');
+  document.getElementById('loading-sub').textContent = `${topic} 관련 질문 생성 중...`;
+
+  const q = await generateQuestion(topic);
+  state.currentQuestion = q;
+  state.playCount = 0;
+  state.transcript = '';
+  state.timerSeconds = 120;
+
+  const modeLabels = { exam:'실제 시험 모드', topic:'주제 학습', ai:'AI 맞춤 학습', mock:'모의고사' };
+  document.getElementById('practice-mode-label').textContent = modeLabels[state.mode] || '연습';
+  document.getElementById('practice-progress').textContent = `문제 ${state.questionIndex + 1} / ${state.totalQuestions}`;
+  document.getElementById('practice-topic-badge').textContent = topic;
+  document.getElementById('question-text').textContent = q.question;
+  document.getElementById('question-kr').textContent = '🇰🇷 ' + q.korean;
+  document.getElementById('play-count-badge').textContent = `청취 가능: ${state.maxPlays}회`;
+  document.getElementById('stt-transcript').innerHTML = '<span class="text-gray-400">녹음 시작 후 음성이 여기에 텍스트로 표시됩니다...</span>';
+  document.getElementById('timer-display').textContent = '2:00';
+  document.getElementById('timer-circle').style.strokeDashoffset = '0';
+  document.getElementById('btn-play').disabled = false;
+  document.getElementById('btn-play').classList.remove('opacity-50','cursor-not-allowed');
+  document.getElementById('btn-submit').classList.add('hidden');
+  document.getElementById('btn-record').classList.remove('hidden');
+  document.getElementById('btn-stop').classList.add('hidden');
+  document.getElementById('recording-indicator').classList.add('hidden');
+  clearInterval(state.timerInterval);
+
+  showScreen('screen-practice');
+}
+
+async function generateNextQuestion() {
+  // "다른 질문" 버튼 - 같은 주제로 새 질문 생성
+  document.getElementById('question-text').textContent = '🔄 새 질문 생성 중...';
+  document.getElementById('question-kr').textContent = '';
+  try {
+    const q = await generateQuestion(state.currentTopic);
+    state.currentQuestion = q;
+    state.playCount = 0;
+    document.getElementById('question-text').textContent = q.question;
+    document.getElementById('question-kr').textContent = '🇰🇷 ' + q.korean;
+    document.getElementById('play-count-badge').textContent = `청취 가능: ${state.maxPlays}회`;
+    document.getElementById('btn-play').disabled = false;
+    document.getElementById('btn-play').classList.remove('opacity-50','cursor-not-allowed');
+  } catch(e) {
+    alert('질문 생성 실패: ' + e.message);
+  }
+}
+
+function exitPractice() {
+  stopTTS();
+  stopRecording();
+  clearInterval(state.timerInterval);
+  showScreen('screen-home');
+}
+
+// ============================================================
+// TTS
+// ============================================================
+function playQuestion() {
+  if (state.playCount >= state.maxPlays) { alert('이미 최대 청취 횟수(2회)를 사용했습니다.'); return; }
+  state.playCount++;
+  const remaining = state.maxPlays - state.playCount;
+  document.getElementById('play-count-badge').textContent = `청취 가능: ${remaining}회`;
+  if (state.playCount >= state.maxPlays) {
+    document.getElementById('btn-play').disabled = true;
+    document.getElementById('btn-play').classList.add('opacity-50','cursor-not-allowed');
+  }
+  speak(state.currentQuestion.question);
+}
+
+function speak(text) {
+  state.speechSynth.cancel();
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = 'en-US';
+  utter.rate = 0.9;
+  document.getElementById('btn-stop-tts').classList.remove('hidden');
+  utter.onend = () => document.getElementById('btn-stop-tts').classList.add('hidden');
+  state.speechSynth.speak(utter);
+}
+
+function stopTTS() {
+  state.speechSynth.cancel();
+  const btn = document.getElementById('btn-stop-tts');
+  if (btn) btn.classList.add('hidden');
+}
+
+// ============================================================
+// RECORDING + STT
+// ============================================================
+async function startRecording() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    state.mediaRecorder = new MediaRecorder(stream);
+    state.audioChunks = [];
+    state.transcript = '';
+    state.isRecording = true;
+    state.mediaRecorder.ondataavailable = e => state.audioChunks.push(e.data);
+    state.mediaRecorder.start();
+    document.getElementById('btn-record').classList.add('hidden');
+    document.getElementById('btn-stop').classList.remove('hidden');
+    document.getElementById('recording-indicator').classList.remove('hidden');
+    document.getElementById('stt-transcript').textContent = '🎙 듣고 있습니다...';
+    startTimer();
+    startSTT();
+  } catch(e) {
+    alert('마이크 권한이 필요합니다.');
+  }
+}
+
+function stopRecording() {
+  if (!state.isRecording) return;
+  state.isRecording = false;
+  if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
+    state.mediaRecorder.stop();
+    state.mediaRecorder.stream.getTracks().forEach(t => t.stop());
+  }
+  if (state.recognition) { try { state.recognition.stop(); } catch(e){} }
+  clearInterval(state.timerInterval);
+  document.getElementById('btn-record').classList.remove('hidden');
+  document.getElementById('btn-stop').classList.add('hidden');
+  document.getElementById('recording-indicator').classList.add('hidden');
+  document.getElementById('btn-submit').classList.remove('hidden');
+}
+
+function startTimer() {
+  state.timerSeconds = 120;
+  const circle = document.getElementById('timer-circle');
+  const display = document.getElementById('timer-display');
+  const circumference = 283;
+  circle.style.strokeDashoffset = 0;
+  state.timerInterval = setInterval(() => {
+    state.timerSeconds--;
+    const m = Math.floor(state.timerSeconds / 60);
+    const s = state.timerSeconds % 60;
+    display.textContent = `${m}:${s.toString().padStart(2,'0')}`;
+    circle.style.strokeDashoffset = circumference * (1 - state.timerSeconds / 120);
+    if (state.timerSeconds <= 0) stopRecording();
+  }, 1000);
+}
+
+function startSTT() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { document.getElementById('stt-transcript').textContent = '(STT 미지원 브라우저)'; return; }
+  state.recognition = new SR();
+  state.recognition.lang = 'en-US';
+  state.recognition.interimResults = true;
+  state.recognition.continuous = true;
+  state.recognition.onresult = (e) => {
+    let interim = '', final = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (e.results[i].isFinal) final += e.results[i][0].transcript + ' ';
+      else interim += e.results[i][0].transcript;
+    }
+    if (final) state.transcript += final;
+    document.getElementById('stt-transcript').textContent = state.transcript + interim;
+  };
+  state.recognition.onerror = () => {};
+  state.recognition.start();
+}
+
+// ============================================================
+// AI FEEDBACK
+// ============================================================
+async function submitAnswer() {
+  stopTTS();
+  const transcript = state.transcript || document.getElementById('stt-transcript').textContent;
+  if (!transcript || transcript.includes('녹음 시작') || transcript.includes('STT')) {
+    if (!confirm('텍스트가 인식되지 않았습니다. 그래도 피드백을 받으시겠습니까?')) return;
+  }
+  showScreen('screen-fb-loading');
+  try {
+    await generateFeedback(transcript);
+    savePracticeSession();
+    showScreen('screen-feedback');
+  } catch(e) {
+    alert('피드백 생성 실패: ' + e.message);
+    showScreen('screen-practice');
+  }
+}
+
+async function generateFeedback(transcript) {
+  const question = state.currentQuestion.question;
+  const level = state.surveyData?.target || 'IM2';
+
+  const prompt = `You are an OPIc speaking test evaluator. Evaluate this student's answer.
+
+Question: "${question}"
+Student's answer: "${transcript}"
+Target level: ${level}
+
+Evaluate and respond in JSON format:
+{
+  "scores": {
+    "fluency": <1-10>,
+    "grammar": <1-10>,
+    "vocabulary": <1-10>,
+    "pronunciation": <1-10>,
+    "content": <1-10>
+  },
+  "overall_comment": "<2-3 sentence overall evaluation in Korean>",
+  "grammar_corrections": [
+    {"wrong": "<wrong phrase>", "correct": "<corrected phrase>", "explanation": "<Korean explanation>"}
+  ],
+  "vocabulary_suggestions": [
+    {"basic": "<basic word used>", "advanced": "<better alternatives>", "example": "<example sentence>"}
+  ],
+  "samples": {
+    "IM2": {"english": "<IM2 level sample answer>", "korean": "<Korean translation>"},
+    "IM3": {"english": "<IM3 level sample answer>", "korean": "<Korean translation>"},
+    "IH": {"english": "<IH level sample answer>", "korean": "<Korean translation>"}
+  }
+}`;
+
+  const result = await callGPT([{ role: 'user', content: prompt }], true);
+  state.feedbackData = JSON.parse(result);
+  renderFeedback();
+}
+
+function renderFeedback() {
+  const fb = state.feedbackData;
+  const scores = fb.scores;
+  const total = Object.values(scores).reduce((a,b) => a+b, 0);
+  const labels = { fluency:'유창성', grammar:'문법', vocabulary:'어휘', pronunciation:'발음', content:'내용' };
+
+  document.getElementById('fb-total-score').textContent = total;
+  document.getElementById('fb-overall-comment').textContent = fb.overall_comment;
+
+  document.getElementById('fb-scores-grid').innerHTML = Object.entries(scores).map(([k,v]) => `
+    <div class="text-center">
+      <div class="text-lg font-bold text-indigo-600">${v}</div>
+      <div class="text-gray-400 text-xs">${labels[k]}</div>
+      <div class="w-full bg-gray-100 rounded-full h-1.5 mt-1">
+        <div class="bg-indigo-500 h-1.5 rounded-full" style="width:${v*10}%"></div>
+      </div>
+    </div>
+  `).join('');
+
+  if (fb.grammar_corrections?.length) {
+    document.getElementById('fb-grammar').innerHTML = fb.grammar_corrections.map(g => `
+      <div class="bg-red-50 border border-red-100 rounded-lg p-3">
+        <p class="text-red-500 line-through text-xs mb-1">✗ ${g.wrong}</p>
+        <p class="text-green-700 font-medium">✓ ${g.correct}</p>
+        <p class="text-gray-400 text-xs mt-1">💡 ${g.explanation}</p>
+      </div>
+    `).join('');
+  } else {
+    document.getElementById('fb-grammar').innerHTML = '<p class="text-green-600">✅ 문법 오류가 없습니다!</p>';
+  }
+
+  if (fb.vocabulary_suggestions?.length) {
+    document.getElementById('fb-vocab').innerHTML = fb.vocabulary_suggestions.map(v => `
+      <div class="bg-blue-50 border border-blue-100 rounded-lg p-3">
+        <p class="text-xs text-gray-500 mb-1">기본: <span class="text-gray-700 font-medium">${v.basic}</span></p>
+        <p class="text-xs text-gray-500 mb-1">고급: <span class="text-indigo-700 font-medium">${v.advanced}</span></p>
+        <p class="text-xs text-gray-400 italic">예: ${v.example}</p>
+      </div>
+    `).join('');
+  } else {
+    document.getElementById('fb-vocab').innerHTML = '<p class="text-green-600">✅ 어휘 사용이 훌륭합니다!</p>';
+  }
+
+  showSample('IM2');
+}
+
+function showSample(level) {
+  state.currentLevel = level;
+  const samples = state.feedbackData?.samples;
+  if (!samples) return;
+  const data = samples[level];
+  document.getElementById('sample-text').textContent = data.english;
+  document.getElementById('sample-translation').textContent = '🇰🇷 ' + data.korean;
+  document.querySelectorAll('.sample-tab').forEach(t => {
+    t.classList.toggle('tab-active', t.dataset.level === level);
+  });
+}
+
+function playSample() {
+  const text = state.feedbackData?.samples?.[state.currentLevel]?.english;
+  if (text) speak(text);
+}
+
+function startShadowing() {
+  const text = state.feedbackData?.samples?.[state.currentLevel]?.english;
+  if (!text) return;
+  document.getElementById('shadow-text').textContent = text;
+  document.getElementById('shadow-feedback').classList.add('hidden');
+  document.getElementById('modal-shadowing').classList.remove('hidden');
+}
+
+function playShadowTTS() {
+  playSample();
+}
+
+function recordShadow() {
+  const btn = document.getElementById('btn-shadow-rec');
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { alert('STT 미지원'); return; }
+  if (state.shadowRecognition) {
+    state.shadowRecognition.stop();
+    state.shadowRecognition = null;
+    btn.textContent = '🎙 따라 말하기';
+    return;
+  }
+  btn.textContent = '⏹ 중지';
+  state.shadowRecognition = new SR();
+  state.shadowRecognition.lang = 'en-US';
+  state.shadowRecognition.onresult = (e) => {
+    const said = e.results[0][0].transcript;
+    const target = state.feedbackData?.samples?.[state.currentLevel]?.english || '';
+    const similarity = Math.min(100, Math.round((said.split(' ').filter(w => target.toLowerCase().includes(w.toLowerCase())).length / Math.max(target.split(' ').length, 1)) * 100));
+    const fb = document.getElementById('shadow-feedback');
+    fb.classList.remove('hidden');
+    fb.innerHTML = `✅ 인식: "${said.substring(0,80)}${said.length>80?'...':''}"<br>📊 정확도: <strong>${similarity}%</strong>`;
+    btn.textContent = '🎙 따라 말하기';
+    state.shadowRecognition = null;
+  };
+  state.shadowRecognition.onerror = () => { btn.textContent = '🎙 따라 말하기'; state.shadowRecognition = null; };
+  state.shadowRecognition.start();
+}
+
+// ============================================================
+// NOTEBOOK
+// ============================================================
+function addToNotebook() {
+  const entry = {
+    id: Date.now(),
+    question: state.currentQuestion?.question || '',
+    topic: state.currentTopic || '',
+    sample: state.feedbackData?.samples?.[state.currentLevel]?.english || '',
+    sampleKr: state.feedbackData?.samples?.[state.currentLevel]?.korean || '',
+    level: state.currentLevel,
+    date: new Date().toLocaleDateString('ko-KR')
+  };
+  state.notebook.unshift(entry);
+  localStorage.setItem('opic-notebook', JSON.stringify(state.notebook));
+  alert('📝 오답노트에 저장되었습니다!');
+}
+
+function renderNotebook() {
+  const list = document.getElementById('notebook-list');
+  const empty = document.getElementById('notebook-empty');
+  if (!state.notebook.length) { empty.classList.remove('hidden'); list.innerHTML=''; return; }
+  empty.classList.add('hidden');
+  list.innerHTML = state.notebook.map(e => `
+    <div class="bg-white rounded-2xl shadow-md p-5">
+      <div class="flex items-center justify-between mb-2">
+        <span class="bg-pink-100 text-pink-700 px-2 py-0.5 rounded-full text-xs font-medium">${e.topic}</span>
+        <span class="text-gray-400 text-xs">${e.date}</span>
+      </div>
+      <p class="text-gray-700 font-medium text-sm mb-2">${e.question}</p>
+      <p class="text-gray-500 text-xs leading-relaxed border-t pt-2">${e.sample}</p>
+      <p class="text-gray-400 text-xs mt-1 italic">${e.sampleKr}</p>
+      <div class="mt-3 flex gap-2">
+        <button onclick="speak('${e.sample.replace(/'/g,"\\'").replace(/\n/g,' ')}')" class="text-xs bg-indigo-100 text-indigo-700 px-3 py-1 rounded-full hover:bg-indigo-200 transition">🔊 듣기</button>
+        <button onclick="deleteNotebook(${e.id})" class="text-xs bg-red-100 text-red-600 px-3 py-1 rounded-full hover:bg-red-200 transition">🗑 삭제</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function deleteNotebook(id) {
+  if (!confirm('삭제하시겠습니까?')) return;
+  state.notebook = state.notebook.filter(e => e.id !== id);
+  localStorage.setItem('opic-notebook', JSON.stringify(state.notebook));
+  renderNotebook();
+}
+
+// ============================================================
+// STATS
+// ============================================================
+function savePracticeSession() {
+  const scores = state.feedbackData?.scores;
+  const total = scores ? Object.values(scores).reduce((a,b)=>a+b,0) : 0;
+  state.sessions.unshift({
+    date: new Date().toLocaleDateString('ko-KR'),
+    topic: state.currentTopic,
+    mode: state.mode,
+    score: total
+  });
+  if (state.sessions.length > 100) state.sessions = state.sessions.slice(0,100);
+  localStorage.setItem('opic-sessions', JSON.stringify(state.sessions));
+  updateHomeStats();
+}
+
+function updateHomeStats() {
+  document.getElementById('stat-total').textContent = state.sessions.length;
+  if (state.sessions.length > 0) {
+    const avg = Math.round(state.sessions.reduce((a,b)=>a+b.score,0)/state.sessions.length);
+    document.getElementById('stat-avg').textContent = avg+'점';
+    document.getElementById('stat-level').textContent = avg>=45?'IH':avg>=40?'IM3':avg>=35?'IM2':'IM1';
+  }
+}
+
+function renderStats() {
+  const c = document.getElementById('stats-content');
+  const t = document.getElementById('stats-topics');
+  if (!state.sessions.length) {
+    c.innerHTML='<p class="text-gray-400 text-center py-4">아직 학습 기록이 없습니다</p>';
+    t.innerHTML=''; return;
+  }
+  c.innerHTML = state.sessions.slice(0,10).map(s=>`
+    <div class="flex items-center justify-between py-2 border-b border-gray-100">
+      <div><span class="text-sm font-medium text-gray-700">${s.topic||s.mode}</span><span class="text-xs text-gray-400 ml-2">${s.date}</span></div>
+      <span class="font-bold text-indigo-600">${s.score}점</span>
+    </div>`).join('');
+  const counts={};
+  state.sessions.forEach(s=>{if(s.topic) counts[s.topic]=(counts[s.topic]||0)+1;});
+  const max=Math.max(...Object.values(counts),1);
+  t.innerHTML=Object.entries(counts).map(([tp,c])=>`
+    <div><div class="flex justify-between text-sm mb-1"><span class="text-gray-700">${tp}</span><span class="text-gray-400">${c}회</span></div>
+    <div class="w-full bg-gray-100 rounded-full h-2"><div class="bg-blue-500 h-2 rounded-full" style="width:${(c/max)*100}%"></div></div></div>`).join('');
+}
+
+// ============================================================
+// NEXT QUESTION / END
+// ============================================================
+async function nextQuestion() {
+  state.questionIndex++;
+  if (state.questionIndex >= state.totalQuestions) {
+    endSession(); return;
+  }
+  document.getElementById('btn-next-q').textContent =
+    state.questionIndex >= state.totalQuestions - 1 ? '세션 종료' : '다음 문제 →';
+  try {
+    await loadNextQuestion();
+  } catch(e) {
+    alert('질문 생성 실패: ' + e.message);
+    showScreen('screen-home');
+  }
+}
+
+function endSession() {
+  stopTTS();
+  clearInterval(state.timerInterval);
+  showScreen('screen-home');
+}
+
+// ============================================================
+// UTILS
+// ============================================================
+function shuffle(arr) {
+  for (let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];}
+  return arr;
+}
+</script>
+</body>
+</html>
